@@ -56,7 +56,7 @@ its paper (Hu et al., ICLR 2026) uses only in its context-length analyses: `even
 (all but four distinct from the kept questions). They are dropped (`ABLATION_SOURCES` in the
 loader), so the set equals the paper's Tables 1 and 6: 130 contexts and 2,071 questions, with
 EventQA at full length and FactConsolidation at 262K, as in the paper's main results. After A3 and
-the recsys exclusion, 1,771 questions in 29 contexts are run; the primary set is 900 questions in
+the recsys exclusion, 1,771 questions in 34 contexts (29 without the five LongMemEval-S* contexts) are run; the primary set is 900 questions in
 9 contexts (8 distinct documents: the two FactConsolidation 262K contexts are byte-identical). The
 change was made after the arm A and C MemoryAgentBench runs had been seen. Those runs contain every
 one of the 1,771 questions with unchanged item ids, so they are re-scored on the new set, not re-run.
@@ -65,6 +65,37 @@ Correction to A1 and A2: only LongMemEval-S is confirmatory (Section 1); LoCoMo 
 MemoryAgentBench are descriptive replications. So A1's switch to LongMemEval's own judge prompts is
 the change to a confirmatory measurement (made before any LongMemEval-S run), and A2's list rule,
 which is not used on LongMemEval-S, changes descriptive measurements only.
+
+**Amendment A5 (2026-12-03).** The $90 chat-stage cap tripped during the Mem0 LongMemEval-S run
+(arm B), after 352 of 500 questions were answered. The cap counts every chat-stage call since the
+study began: arm A had spent $61.3, arm C $7.5, Mem0 on LoCoMo and MemoryAgentBench $6.1, and this
+run $15.1. The chat-stage cap is removed (`STAGE_CAPS_USD` in `budget.py`); the $350 total cap
+stays. Following Section 8, the stop is reported here. The 148 questions without an answer
+(144 never reached, 4 failed ingestion on the embedding input limit) are re-run with
+`--retry_failed` under the same configuration and config hash, then merged. Histories cut off
+mid-ingest are re-ingested from scratch into a new store, never resumed from a partial one. No
+answered question is re-run or re-scored, and no setting other than the cap changes.
+
+**Amendment A6 (2026-12-03).** After the A5 retry, 5 Mem0 LongMemEval-S histories still fail
+ingestion (`b86304ba`, `311778f1`, `2e6d26dc`, `gpt4_1e4a8aeb`, `852ce960`): each contains a
+message longer than the embedding model's 8,192-token input limit, and Mem0 embeds messages
+without splitting them. This is a property of the system under test, not a transient error, so
+these questions are scored as wrong (failures of arm B), not dropped. Every metric for arm B on
+LongMemEval-S uses all 500 questions as the denominator, the same set as arms A and C: judge
+accuracy 358/500 = 71.6% (72.3% over the 495 answered, reported only as a secondary figure).
+No further retry is made and the arm's configuration does not change.
+
+**Amendment A7 (2026-12-03).** Every benchmark is analysed and reported on its full question set,
+for all three arms, as the benchmarks' papers do: all 1,986 LoCoMo questions (10 conversations,
+all five categories; categories 1 to 4 and category 5 also shown separately), all 500
+LongMemEval-S questions, and all 1,771 MemoryAgentBench questions run (the paper's set, A4). No
+development-set exclusions are made anywhere: not `conv-26`, not the pilot sample (the pilot was
+never run), not the items answered in smoke runs. H1 and H3 are tested on all 500 LongMemEval-S
+questions; the MemoryAgentBench replication uses all 1,771 with the paper's metric for each
+source (its pass test, and the LLM judge for its 300 repackaged LongMemEval questions, which have none), not the
+900-question primary set. This replaces the sample definitions in Sections 2 and 6. It was made
+after the H1 and H3 results had been seen; on the 480-question sample first registered the
+outcomes were the same (H3 non-inferior, H1 inconclusive).
 
 ## 1. Question, hypotheses, falsification
 
@@ -321,7 +352,7 @@ in Pollertlam and Kornsuwannawit and Wolff and Bennati are reference points only
 
 ## 7. Cost and caps
 
-Hard cap $350; stage caps pilot $15 and chat benchmarks $90, enforced by `budget.py` (refuses any
+Hard cap $350; stage caps pilot $15 and chat benchmarks $90 (chat cap removed by A5), enforced by `budget.py` (refuses any
 call whose worst case would exceed a cap). Every call is metered into `results/ledger.jsonl`.
 
 Projection from the token census (reader and judge from the cost model, ingestion estimated):

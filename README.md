@@ -30,7 +30,7 @@ src/memstudy/
   schema.py budget.py llm.py reader.py judge.py runner.py store.py tokens.py
   execute.py scoring.py chunking.py     (one named run, answer metrics, verbatim chunking)
   arms/      full_context.py mem0_arm.py rag.py
-  loaders/   locomo.py longmemeval.py memoryagentbench.py composite.py
+  loaders/   locomo.py longmemeval.py memoryagentbench.py
   asof.py                               (as-of checkpoints for LoCoMo)
   pilot.py costmodel.py phase0.py preflight.py metering.py datacheck.py cli.py
 tests/      offline tests: no network, no key
@@ -54,7 +54,7 @@ python -m memstudy run --memory_system rag --eval memoryagentbench --num_cases 1
 | Flag | Values |
 | --- | --- |
 | `--memory_system` | `no_memory` (A), `mem0` (B), `rag` (C); the letters work too |
-| `--eval` | `locomo`, `longmemeval`, `memoryagentbench`, `composite` (long histories built from LongMemEval-S, 200K to 950K tokens) |
+| `--eval` | `locomo`, `longmemeval`, `memoryagentbench` |
 | `--num_cases` | first N cases, in loader order, each with all its primary questions (a case is one LoCoMo conversation, one LongMemEval haystack, one MemoryAgentBench document); omit for the full run |
 | `--include_secondary` | also run non-primary cases (LoCoMo adversarial, MemoryAgentBench exploratory) |
 | `--workers` | questions answered at the same time (default 4; 1 = one at a time). The first question of each conversation runs alone to warm the prompt cache |
@@ -77,7 +77,7 @@ question answered so far; the run is not resumable.
 
 Paid runs are refused until `prereg-v1` is tagged and the matching gate in
 `configs/approvals.yaml` is true: `stage_smoke` for `--num_cases`, `stage_chat_<eval>` for a full
-run (`stage_chat_composite` for the composite benchmark; a gate that is absent counts as closed).
+run (a gate that is absent counts as closed).
 Arms B and C also need `g1_extra_models` (the embedder besides Luna and nano). Smoke runs count against the pilot spend cap. Other paid
 commands: `judge-flip`; `api-check --yes` is a two-call, under-$0.001 request check.
 

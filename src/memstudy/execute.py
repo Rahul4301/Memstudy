@@ -32,7 +32,7 @@ from memstudy.schema import History, Item
 from memstudy.store import MemoryStore
 
 SYSTEMS = {"no_memory": "A", "mem0": "B", "rag": "C"}
-EVALS = ("locomo", "longmemeval", "memoryagentbench", "composite")
+EVALS = ("locomo", "longmemeval", "memoryagentbench")
 
 METRIC_NOTES = {
     "accuracy.judge": "Share of cases the judge (GPT-5 nano) graded CORRECT (the pre-registered primary metric).",

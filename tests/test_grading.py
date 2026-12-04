@@ -40,7 +40,6 @@ def _text(call):
 
 def test_each_item_gets_the_grader_of_its_benchmark_never_of_its_arm():
     assert judge_scheme(_lme("temporal-reasoning")) == "longmemeval"
-    assert judge_scheme(_lme("knowledge-update", bench="composite")) == "longmemeval"
     assert judge_scheme(_mab("infbench_sum_eng_shots2")) == "summary"
     assert judge_scheme(_mab("icl_banking77_5900shot_balance")) == "default"
     assert judge_scheme(make_item()) == "default"

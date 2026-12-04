@@ -18,7 +18,7 @@ import yaml
 from memstudy.schema import Usage
 
 TOTAL_CAP_USD = 350.0
-STAGE_CAPS_USD = {"pilot": 15.0, "chat": 90.0}
+STAGE_CAPS_USD = {"pilot": 15.0, "chat": float("inf")}  # chat cap removed 2026-12-03; total cap still applies
 
 
 class BudgetExceeded(RuntimeError):

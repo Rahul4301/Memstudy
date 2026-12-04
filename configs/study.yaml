@@ -51,15 +51,6 @@ arms:
     chunk_tokens: 256
     embedding_model: text-embedding-3-small   # same embedder as Mem0
 
-# Composite long histories (exploratory, RQ3): LongMemEval-S evidence sessions plus distractors
-# built to each target length (tokens, proxy tokenizer). The same seeded question subset is used
-# at every length. The subset size is set from pilot variance and the budget cap before the run.
-composite:
-  targets: [200000, 400000, 600000, 800000, 950000]
-  questions: 40
-  topical_threshold: 0.5      # conflict screen: share of a question's content words ...
-  topical_min_hits: 3         # ... and at least this many, found in a distractor, reject it
-
 pilot:
   locomo_questions: 30
   locomo_conversations: 3     # bounds Mem0 ingestion cost

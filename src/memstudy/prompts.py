@@ -163,8 +163,7 @@ TASK_PROMPTS: dict[str, dict[str, str]] = {
 }
 
 
-# Which grader an item gets. LongMemEval questions (and the composite histories built from them)
-# use LongMemEval's own per-type prompts; InfBench summaries use MemoryAgentBench's summary
+# Which grader an item gets. LongMemEval questions use LongMemEval's own per-type prompts; InfBench summaries use MemoryAgentBench's summary
 # grader; everything else uses the JUDGE_INSTRUCTIONS rule above.
 LONGMEMEVAL_TEMPLATES = {
     "single-session-user": official.LME_DEFAULT,
@@ -177,7 +176,7 @@ LONGMEMEVAL_TEMPLATES = {
 
 
 def judge_scheme(item: Item) -> str:
-    if item.bench in ("longmemeval", "composite") and item.category in LONGMEMEVAL_TEMPLATES:
+    if item.bench == "longmemeval" and item.category in LONGMEMEVAL_TEMPLATES:
         return "longmemeval"
     if task_key(item) == "infbench_sum":
         return "summary"
