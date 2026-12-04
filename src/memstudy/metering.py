@@ -8,6 +8,7 @@ scored calls, so no spend is invisible.
 from __future__ import annotations
 
 import json
+import threading
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -90,6 +91,7 @@ class Meter:
         self.sink = sink
         self.tag = tag
         self._sleep = time.sleep
+        self._sink_lock = threading.Lock()  # Mem0's add runs its own worker threads
 
     def _price(self, model: str) -> ModelPrice:
         if model not in self.prices:
@@ -126,10 +128,11 @@ class Meter:
             purpose=purpose,
             **self.tag,
         )
-        self.sink.usd += usd
-        self.sink.calls += 1
-        self.sink.seconds += seconds
-        self.sink.usage = self.sink.usage + usage
+        with self._sink_lock:
+            self.sink.usd += usd
+            self.sink.calls += 1
+            self.sink.seconds += seconds
+            self.sink.usage = self.sink.usage + usage
         return resp
 
     @contextmanager

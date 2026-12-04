@@ -316,13 +316,27 @@ def run_chat(
     for history_id in by_history:
         chains.setdefault(histories[history_id].store_key, []).append(history_id)
 
+    # An arm that holds one store per key in memory (Mem0) frees it once the key's last history
+    # is answered, so memory stays flat over the run instead of growing with every history.
+    release = getattr(arm, "release", None)
+
     def run_chain(chain: list[str]) -> None:
-        for history_id in chain:
-            run_history(history_id, by_history[history_id])
+        try:
+            for history_id in chain:
+                run_history(history_id, by_history[history_id])
+        finally:
+            if release is not None:
+                release(histories[chain[0]].store_key)
 
     if ingest_workers <= 1 or len(chains) <= 1 or not getattr(arm, "concurrent_prepare", False):
+        last = {histories[h].store_key: h for h in by_history}
         for history_id, group in by_history.items():
-            run_history(history_id, group)
+            key = histories[history_id].store_key
+            try:
+                run_history(history_id, group)
+            finally:
+                if release is not None and last[key] == history_id:
+                    release(key)
         return summary
     with ThreadPoolExecutor(max_workers=ingest_workers) as pool:
         futures = [pool.submit(run_chain, chain) for chain in chains.values()]

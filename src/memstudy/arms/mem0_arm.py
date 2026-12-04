@@ -9,7 +9,10 @@ written into each message instead.
 from __future__ import annotations
 
 import os
+import threading
 import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from typing import Any
 
 from memstudy.arms.base import ArmContext, IngestStats, fill_to_budget
@@ -69,6 +72,18 @@ def build_memory_config(cfg: dict[str, Any], vector_path: str, history_db: str) 
     }
 
 
+@dataclass
+class Store:
+    """One Mem0 store: its own Memory (and so its own Qdrant directory and OpenAI clients) and its
+    own Meter with its own ingest and query sinks, so concurrent histories never share a cost
+    sink or a Qdrant client."""
+
+    memory: Any
+    meter: Meter
+    ingest_sink: CostSink = field(default_factory=CostSink)
+    query_sink: CostSink = field(default_factory=CostSink)
+
+
 class Mem0Arm:
     name = "B"
 
@@ -79,14 +94,21 @@ class Mem0Arm:
         meter: Meter,
         memory: Any,
         infer: bool = True,
+        store_factory: Callable[[str], Store] | None = None,
     ) -> None:
+        """With a store_factory, every store key gets its own Store (built on first use), and
+        histories with different keys may be prepared concurrently. Without one, the single
+        injected memory and meter serve every key and preparation is not concurrent."""
         self.cfg = cfg
         self.retrieval = retrieval
         self.meter = meter
         self.memory = memory
         self.infer = infer
-        self.ingest_sink = CostSink()
-        self.query_sink = CostSink()
+        self._factory = store_factory
+        self._default = Store(memory, meter)
+        self._stores: dict[str, Store] = {}
+        self._stores_lock = threading.Lock()
+        self.concurrent_prepare = store_factory is not None
         self._ingested: set[str] = set()
         # Sessions already written per store, so as-of checkpoints add only the new sessions.
         self._sessions_done: dict[str, set[str]] = {}
@@ -104,14 +126,47 @@ class Mem0Arm:
         from mem0.configs.base import MemoryConfig
 
         require_nlp()
-        config = build_memory_config(cfg, f"{store_dir}/qdrant", f"{store_dir}/history.db")
-        memory = Memory(MemoryConfig(**config))
-        meter.wrap(memory.llm.client)
-        meter.wrap(memory.embedding_model.client)
-        return cls(cfg, retrieval, meter, memory)
+
+        def build(store_key: str) -> Store:
+            # A directory per store key; the key is already filesystem-safe (schema.safe_name).
+            base = f"{store_dir}/{store_key}"
+            config = build_memory_config(cfg, f"{base}/qdrant", f"{base}/history.db")
+            memory = Memory(MemoryConfig(**config))
+            own = Meter(meter.budget, meter.prices, meter.stage, CostSink(), meter.tag)
+            own.wrap(memory.llm.client)
+            own.wrap(memory.embedding_model.client)
+            return Store(memory, own)
+
+        return cls(cfg, retrieval, meter, None, store_factory=build)
+
+    def store(self, store_key: str) -> Store:
+        if self._factory is None:
+            return self._default
+        with self._stores_lock:  # also serializes Memory construction
+            if store_key not in self._stores:
+                self._stores[store_key] = self._factory(store_key)
+            return self._stores[store_key]
+
+    def release(self, store_key: str) -> None:
+        """Free one store's memory once every history under that key is answered: close its Qdrant
+        client and history database and drop the cached store and text. Without this every store
+        stays loaded for the whole run (about 10 MB per LongMemEval history). The data stays on
+        disk, so a later store(key) reopens it unchanged."""
+        self._stored_text.pop(store_key, None)
+        if self._factory is None:
+            return
+        with self._stores_lock:
+            store = self._stores.pop(store_key, None)
+        if store is None:
+            return
+        client = getattr(getattr(store.memory, "vector_store", None), "client", None)
+        if client is not None and hasattr(client, "close"):
+            client.close()
+        if hasattr(store.memory, "close"):
+            store.memory.close()
 
     def stored_memories(self, user_id: str) -> list[str]:
-        found = self.memory.get_all(filters={"user_id": user_id}, top_k=100_000)
+        found = self.store(user_id).memory.get_all(filters={"user_id": user_id}, top_k=100_000)
         return [str(r["memory"]) for r in found["results"]]
 
     def stored_count(self, user_id: str) -> int:
@@ -137,16 +192,17 @@ class Mem0Arm:
         if history.history_id in self._ingested:
             return None
         user_id = history.store_key
-        before = self.ingest_sink.snapshot()
+        store = self.store(user_id)
+        before = store.ingest_sink.snapshot()
         start = time.perf_counter()
         done = self._sessions_done.setdefault(user_id, set())
-        with self.meter.use_sink(self.ingest_sink):
+        with store.meter.use_sink(store.ingest_sink):
             if history.document is not None and user_id not in self._documents_done:
                 # A verbatim document (MemoryAgentBench): one fixed-size chunk per add call.
                 size = int(self.cfg["document_chunk_tokens"])
                 chunks = [c for c in chunk_document(history.document, size) if c.strip()]  # no blank chunks
                 for n, chunk in enumerate(chunks):
-                    self.memory.add(
+                    store.memory.add(
                         [{"role": "user", "content": chunk}],
                         user_id=user_id,
                         metadata={"chunk": n},
@@ -161,7 +217,7 @@ class Mem0Arm:
                 for i in range(0, len(messages), self._batch_size(len(messages)))
             ]
             for n, (session, batch) in enumerate(batches, start=1):
-                self.memory.add(
+                store.memory.add(
                     batch,
                     user_id=user_id,
                     metadata={"session_id": session.session_id},
@@ -179,12 +235,12 @@ class Mem0Arm:
         self._ingested.add(history.history_id)
         return IngestStats(
             seconds=time.perf_counter() - start,
-            cost=self.ingest_sink.since(before),
+            cost=store.ingest_sink.since(before),
             stored_units=self.stored_count(user_id),
         )
 
     def search(self, query: str, user_id: str) -> list[dict[str, Any]]:
-        found = self.memory.search(
+        found = self.store(user_id).memory.search(
             query,
             filters={"user_id": user_id},
             top_k=int(self.retrieval["candidate_pool"]),
@@ -196,9 +252,10 @@ class Mem0Arm:
     def context(self, item: Item, history: History) -> ArmContext:
         if history.history_id not in self._ingested:
             raise RuntimeError(f"history {history.history_id} was not ingested before querying")
-        before = self.query_sink.snapshot()
+        store = self.store(history.store_key)
+        before = store.query_sink.snapshot()
         start = time.perf_counter()
-        with self.meter.use_sink(self.query_sink):
+        with store.meter.use_sink(store.query_sink):
             results = self.search(item.question, history.store_key)
         seconds = time.perf_counter() - start
         kept = fill_to_budget([r["memory"] for r in results], int(self.retrieval["token_budget"]))
@@ -210,6 +267,6 @@ class Mem0Arm:
             retrieved=[str(r.get("id", "")) for r in results[: len(kept)]],
             candidates=len(results),
             retrieval_seconds=seconds,
-            retrieval_cost=self.query_sink.since(before),
+            retrieval_cost=store.query_sink.since(before),
             stored_text=self.stored_text(history.store_key),
         )

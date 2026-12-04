@@ -303,9 +303,9 @@ def cmd_run(args: argparse.Namespace) -> None:
         raise SystemExit("--workers must be at least 1")
     if args.ingest_workers < 1:
         raise SystemExit("--ingest_workers must be at least 1")
-    if args.ingest_workers > 1:
+    if args.ingest_workers > 1 and letter != "B":
         print(
-            "note: --ingest_workers needs an arm that supports concurrent ingestion; no arm does yet, "
+            "note: --ingest_workers needs an arm that supports concurrent ingestion; only mem0 does, "
             "so histories are ingested one at a time",
             file=sys.stderr,
         )
@@ -547,7 +547,7 @@ def main(argv: list[str] | None = None) -> int:
         type=int,
         default=1,
         help="histories ingested and answered at the same time, for an arm that supports concurrent "
-        "ingestion (none does yet; default 1). "
+        "ingestion (mem0 only; default 1). "
         "Each history keeps its own --workers question pool",
     )
     run.add_argument(
