@@ -1,6 +1,6 @@
 # Scopegraph: faster ingestion for Mem0
 
-Repo: `/Users/rahulsuthar/Downloads/Scopegraph` (`src/memstudy`). Status: the runner can ingest several histories at once (`--ingest_workers N`) for an arm that declares `concurrent_prepare`, but no arm does yet. Mem0 still ingests serially (shared local Qdrant client and instance-global cost sinks make concurrent `prepare` unsafe without a per-worker Memory pool).
+Repo: `/Users/rahulsuthar/Downloads/Scopegraph` (`src/memstudy`). Status: implemented for Mem0. `Mem0Arm` keeps one `Store` per store key (own `Memory`, Qdrant directory, `Meter` and cost sinks), declares `concurrent_prepare`, and `--ingest_workers N` ingests N histories at once. Adds within a history stay serial and in order.
 
 ## Problem
 - `runner.py` ingests histories one at a time unless the arm declares `concurrent_prepare`.
