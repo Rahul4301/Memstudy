@@ -5,7 +5,7 @@ none) and judge (`gpt-5-nano`): **A**, no memory (the whole history in context, 
 **B**, Mem0; **C**, plain RAG. Coverage: all 1,986 LoCoMo questions, all 500 LongMemEval-S
 questions, and 1,771 of MemoryAgentBench's 2,071 (InfBench Sum and recsys, 300 questions, excluded
 by design; PREREG A3 and Section 2). No development subsets are dropped (PREREG A7).
-Last updated 2026-12-03. How the runs were fixed and graded is in [NOTES.md](NOTES.md).
+Last updated 2026-12-07. How the runs were fixed and graded is in [NOTES.md](NOTES.md).
 
 ## Summary
 
@@ -15,6 +15,7 @@ Last updated 2026-12-03. How the runs were fixed and graded is in [NOTES.md](NOT
 | LoCoMo, category 5 (must abstain) | 446 | 46.6 | **68.2** | 41.0 |
 | LongMemEval-S | 500 | 70.6 | 71.6 | **76.4** |
 | MemoryAgentBench | 1,770 | **75.0** | 41.4 | 69.0 |
+| MemoryAgentBench, the paper's primary set (EventQA, RULER, Conflict Resolution) | 900 | **70.0** | 53.3 | 62.6 |
 
 Accuracy (%) on the questions all three arms answered (the few judge cut-offs are the only gaps;
 Section 5). Judge verdict on LoCoMo and LongMemEval-S; on MemoryAgentBench its own metric per
@@ -75,7 +76,7 @@ H1 was judged at the 95% level.
 ## 2. By question type
 
 All three arms on the questions they all answered. Differences in points, with 95% intervals that
-resample whole histories. LoCoMo (10 conversations) and MemoryAgentBench (34 contexts) have few
+resample whole histories. LoCoMo (10 conversations) and MemoryAgentBench (29 contexts) have few
 clusters, so their intervals undercover. Exploratory except H1 and H3.
 
 ### LoCoMo (10 conversations)
@@ -263,6 +264,32 @@ calls above the 272K long-context price) costs more than a 7K-token retrieval pr
 
 Mean seconds per question, ingestion excluded: A 4.4 to 6.1, B 3.1 to 4.4, C 3.6 to 4.8.
 
+### Break-even: questions per history before memory beats full context
+
+Logged prices (gpt-6-luna): $0.10 per million uncached input tokens, $0.01 cached, $0.125 cache
+write, $0.50 output; prompts above 272K tokens cost twice as much for input and 1.5 times for output.
+For each history, A pays the history once (cache write) and then reads it from the cache; B and C pay
+ingestion once and then about 7K retrieved tokens per question. Q* is the smallest number of
+questions after which the memory arm is cheaper for every larger count; "none" means it never is.
+Each value is the median over histories, from that history's measured token counts. Mem0 ingest
+is its logged cost, counted as if each history were ingested once (calls lost to the chat-stage cap
+and the 5 failed histories are left out). C's ingest is its embedding price times the history
+length (an approximation). The question-embedding cost is omitted.
+
+| History length | Histories | C, cache | C, no cache | B, cache | B, no cache |
+| --- | --- | --- | --- | --- | --- |
+| under 100K (LoCoMo, 3 LongMemEval-S) | 13 | none | 1 | none | 19 |
+| 100K to 200K (LongMemEval-S, 14 MAB) | 506 | 1 | 1 | 77.5 | 5 |
+| 200K to 300K (MAB) | 4 | 1 | 1 | 49.5 | 5 |
+| over 300K (MAB) | 12 | 1 | 1 | 2 to 3 | 2 |
+
+Above about 70K tokens RAG is cheaper from the first question; Mem0 repays its ingestion only
+after about 78 questions per history at 100K tokens, and after 2 or 3 above 300K. LongMemEval-S
+asks one question per history and A ran there with no caching, so its cached values are computed
+from list prices, not observed cache reads. Rows above 200K contain only MemoryAgentBench
+histories, a few each, and are descriptive. Not yet computed: Q* by question category and
+bootstrap intervals for the medians.
+
 ---
 
 ## 5. The runs
@@ -294,7 +321,7 @@ B LongMemEval-S also has 5 histories that fail ingestion (a message over the emb
 **MemoryAgentBench counts.** The set is the paper's: 2,071 questions in 130 contexts (PREREG
 amendment A4; the release's 1,600 context-length-ablation questions are dropped). Excluding InfBench
 Sum (amendment A3, 100 questions) and recsys (200 questions; the context is 1.48M tokens, larger
-than the window; PREREG Section 2) leaves 1,771 questions in 34 contexts (33 distinct documents). The A and C runs were
+than the window; PREREG Section 2) leaves 1,771 questions in 29 contexts (28 distinct documents; the two Conflict Resolution contexts are the same document). The A and C runs were
 made on the full release (3,371 questions answered) before A4; every reported number uses the
 1,771, which both files contain in full with unchanged item ids.
 
