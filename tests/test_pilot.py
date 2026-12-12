@@ -124,6 +124,14 @@ def test_containment_diagnostic_covers_short_answers_only():
         ("May, 2023", "May 27, 2023.", True),
         ("No; she's in the process of adopting", "No.", True),  # text after ';' is an explanation
         ("1,300", "About 1,300 followers.", True),  # a number with a comma is one item
+        ("4", "4", True),
+        ("5", "About five months.", True),
+        ("five months", "About 5 months.", True),
+        ("twenty-five months", "25 months.", True),
+        ("5 months", "Months.", False),
+        ("5", "15", False),
+        ("5 months", "Four months.", False),
+        ("1,300", "1300", True),
         ("Paris", "Rome", False),
     ],
 )

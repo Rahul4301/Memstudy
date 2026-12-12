@@ -5,7 +5,7 @@ none) and judge (`gpt-5-nano`): **A**, no memory (the whole history in context, 
 **B**, Mem0; **C**, plain RAG. Coverage: all 1,986 LoCoMo questions, all 500 LongMemEval-S
 questions, and 1,771 of MemoryAgentBench's 2,071 (InfBench Sum and recsys, 300 questions, excluded
 by design; PREREG A3 and Section 2). No development subsets are dropped (PREREG A7).
-Last updated 2026-12-07. How the runs were fixed and graded is in [NOTES.md](NOTES.md).
+Last updated 2026-12-11 (offline corrections; no new model evaluations). How the runs were fixed and graded is in [NOTES.md](NOTES.md).
 
 ## Summary
 
@@ -36,7 +36,7 @@ ours is the study judge, gpt-5-nano).
 - **RAG vs full context**: RAG is ahead on LongMemEval-S multi-session (+15.0) and temporal
   reasoning (+11.3); full context is ahead on knowledge-update (+12.8) and MemoryAgentBench
   Accurate Retrieval (+8.7).
-- **Cost, in these runs**: cached full context was cheapest on LoCoMo (short histories, about
+- **Configured-rate cost estimates**: cached full context was cheapest on LoCoMo (short histories, about
   18K tokens, about 200 questions each). RAG was cheapest on LongMemEval-S and MemoryAgentBench,
   where histories are long (about 100K and 260K tokens). Mem0 cost most on LongMemEval-S, where
   every history is ingested for a single question.
@@ -130,6 +130,66 @@ largest gaps favour A on the longest documents, `eventqa_full` (A 86.6, B 56.4, 
 
 ## 3. All metrics
 
+### Corrected containment diagnostic (December 11, 2026)
+
+Recounted from saved answers, with no changes to model answers or primary judge verdicts.
+The matcher now preserves single-digit quantities, normalizes cardinal words zero through 99,
+and preserves comma-separated thousands. This diagnostic is separate from the substring-based
+**Contain** rows below. It is not a replacement for the benchmark graders or human validation.
+
+Gold answers are restricted to at most five normalized words, abstention questions are excluded,
+and all comparisons use the same questions across arms. The five failed Mem0 LongMemEval-S
+ingestions count as wrong when they fall in a selected subset. Numeric repairs change 22 LoCoMo
+and 127 LongMemEval-S arm/question diagnostic decisions.
+
+| Benchmark | Paired questions | FC agreement | Mem0 agreement | RAG agreement |
+| --- | --- | --- | --- | --- |
+| LoCoMo | 1,048 | 83.9% | 81.3% | 85.4% |
+| LongMemEval-S | 337 | 91.1% | 92.6% | 92.9% |
+
+Agreement does not establish judge accuracy: containment ignores semantic contradictions,
+paraphrases and benchmark-specific tolerances. In particular, the official temporal judge can
+accept an off-by-one duration while exact numeric containment rejects it.
+
+Selected LongMemEval-S sensitivity results below are **on identical short-answer subsets**, not
+comparisons of full-sample judge scores with smaller containment samples. Intervals resample
+whole histories 10,000 times, seed 0; exploratory and unadjusted.
+
+| Type | n | Pair | Judge difference [95% CI] | Corrected containment difference [95% CI] |
+| --- | --- | --- | --- | --- |
+| temporal-reasoning | 69 | FC − Mem0 | -18.8 [-31.9, -5.8] | -10.1 [-23.2, +2.9] |
+| temporal-reasoning | 69 | FC − RAG | -15.9 [-29.0, -2.9] | -11.6 [-23.2, +0.0] |
+| knowledge-update | 64 | FC − RAG | +9.4 [+3.1, +17.2] | +7.8 [+1.6, +14.1] |
+| multi-session | 111 | RAG − Mem0 | +12.6 [+3.6, +21.6] | +10.8 [+1.8, +20.7] |
+
+The temporal Mem0–FC lead is +18.8 [5.8, 31.9] under the judge and +10.1 [−2.9, 23.2] under
+containment. It is therefore grader-dependent; the old blanket claim that rescoring changes no
+conclusion is removed. RAG's multi-session advantage and FC's update advantage retain positive
+intervals against the named comparator under both rules on these subsets.
+
+**Spot checks of saved answers.** `conv-26-0075` has gold `3`; “Melanie has three children” now
+matches. `gpt4_21adecb5` has gold `6 months`; “Not enough information to determine the number of
+months” no longer passes merely because `months` matches. `92a0aa75` has gold `1 year and 5 months`;
+“3 years and 9 months” is now rejected. These checks repair diagnostic errors without relabeling
+primary judge outputs.
+
+**Exploratory evidence.** FC−RAG LoCoMo single-hop has 7 conversation wins/2 losses/1 tie
+(two-sided sign p=0.180); FC−RAG adversarial and RAG−FC temporal each have 7/3 (p=0.344).
+Mem0 beats each baseline on adversarial questions in 10/10 conversations (p=0.002). These
+checks support cautious pairwise descriptions rather than declaring a unique best method.
+
+**Additional sensitivity checked with Claude Opus 5.5.** On 60 paired short-answer LoCoMo
+open-domain questions, RAG−Mem0 is +16.7 [9.5,24.6] under the judge and +8.3 [−1.5,17.2]
+under containment. FC−Mem0 is +15.0 [6.8,24.1] and +6.7 [0.0,15.2]. The open-domain and
+both temporal comparisons must therefore be qualified; no claim of full-paper grading
+robustness is made. LoCoMo containment accuracy is 60.5–67.4%, compared with judge78.1–80.9%
+on the same1048-question subset. This is sensitivity to a lexical diagnostic, not a human
+validation or proof that the judge is wrong.
+
+**Aggregation.** Table IV's MAB accurate-retrieval comparisons pool 999 questions: FC 78.0%,
+Mem0 59.8%, RAG 70.7%; FC−RAG +7.3 and FC−Mem0 +18.2. They differ from Table II's equally
+weighted source averages. Main benchmark scores and primary bootstrap intervals are unchanged.
+
 Each arm's own answered questions (not paired). All figures are percentages.
 
 - **n**: questions the arm answered (the denominator for Judge and Native; on MemoryAgentBench
@@ -171,6 +231,31 @@ Each arm's own answered questions (not paired). All figures are percentages.
 | **Contain** | A | 38.1 | 20.4 | 32.2 | 21.9 | 48.2 | n/a |
 |  | B | 34.6 | 19.7 | 34.0 | 18.9 | 41.5 | n/a |
 |  | C | 39.3 | 20.4 | 35.1 | 24.2 | 48.9 | n/a |
+
+The F1 and BLEU-1 above use `memstudy.scoring` (SQuAD-style normalization: punctuation and
+articles removed, token multisets, best gold). The paper's Table I instead follows Mem0's
+evaluation so it can sit beside Mem0's Table 1: F1 on lowercased token sets after replacing
+`. , ! ?` with spaces; BLEU-1 is nltk `sentence_bleu` (weights 1,0,0,0, smoothing method1) on
+`word_tokenize`; gold is the raw answer string. Same cases (each arm's answered, scored
+questions), recomputed from the result files on 2026-12-11. J is the Mem0-judge-prompt verdict
+(`correct_mem0`).
+
+| Mem0-style | Arm | Cats 1-4 | Multi-hop | Temporal | Open-domain | Single-hop |
+| --- | --- | --- | --- | --- | --- | --- |
+| **F1** | A | 46.56 | 37.35 | 42.89 | 18.64 | 54.19 |
+|  | B | 46.46 | 36.58 | 58.20 | 18.23 | 48.49 |
+|  | C | 48.15 | 37.68 | 47.05 | 23.61 | 54.83 |
+| **BLEU-1** | A | 34.16 | 29.11 | 30.19 | 13.43 | 39.71 |
+|  | B | 34.83 | 28.15 | 44.36 | 14.80 | 35.71 |
+|  | C | 35.64 | 28.98 | 33.59 | 18.51 | 40.56 |
+| **J (Mem0 prompt)** | A | 87.22 | 87.86 | 76.03 | 61.46 | 94.17 |
+|  | B | 84.52 | 87.41 | 79.56 | 54.74 | 88.81 |
+|  | C | 86.54 | 85.71 | 78.48 | 65.26 | 92.26 |
+
+Category names follow LoCoMo's definitions (cat1 multi-hop, cat2 temporal, cat3 open-domain,
+cat4 single-hop). Mem0's paper labels the same categories differently: its "Single-Hop",
+"Multi-Hop" and "Open Domain" columns are cat1, cat3 and cat4. Weighting its per-column J by the
+category counts (282/321/96/841) reproduces its overall 66.88 only with that assignment.
 
 ### LongMemEval-S
 
@@ -266,31 +351,54 @@ Mean seconds per question, ingestion excluded: A 4.4 to 6.1, B 3.1 to 4.4, C 3.6
 
 ### Break-even: questions per history before memory beats full context
 
-Logged prices (gpt-6-luna): $0.10 per million uncached input tokens, $0.01 cached, $0.125 cache
-write, $0.50 output; prompts above 272K tokens cost twice as much for input and 1.5 times for output.
-For each history, A pays the history once (cache write) and then reads it from the cache; B and C pay
-ingestion once and then about 7K retrieved tokens per question. Q* is the smallest number of
-questions after which the memory arm is cheaper for every larger count; "none" means it never is.
-Each value is the median over histories, from that history's measured token counts. Mem0 ingest
-is its logged cost, counted as if each history were ingested once (calls lost to the chat-stage cap
-and the 5 failed histories are left out). C's ingest is its embedding price times the history
-length (an approximation). The question-embedding cost is omitted.
+Recomputed December 11, 2026 from saved token counts at GPT-6 Luna list prices, re-verified
+against the pricing page (short and long context): per million tokens at or below 272K input,
+$0.10 input, $0.50 output, $0.01 cached input, $0.125 30-minute cache write; above 272K,
+$0.20 / $0.75 / $0.02 / $0.25 (input, cached and write x2, output x1.5). These are the rates
+in `configs/prices.yaml` used during the runs, so logged ingestion costs need no repricing and
+the medians below are exact for this cost model. (An interim edit priced output at $0.375 and
+reported Mem0 crossovers as upper bounds, 77 instead of 78; that price was wrong and is reverted.)
 
-| History length | Histories | C, cache | C, no cache | B, cache | B, no cache |
-| --- | --- | --- | --- | --- | --- |
-| under 100K (LoCoMo, 3 LongMemEval-S) | 13 | none | 1 | none | 19 |
-| 100K to 200K (LongMemEval-S, 14 MAB) | 506 | 1 | 1 | 77.5 | 5 |
-| 200K to 300K (MAB) | 4 | 1 | 1 | 49.5 | 5 |
-| over 300K (MAB) | 12 | 1 | 1 | 2 to 3 | 2 |
+FC pays ordinary input for one question; at two or more it pays one cache write followed by
+warm reads. Memory pays its logged ingestion once, uncached retrieved context per question, and
+question embedding. RAG embedding ingestion is recomputed from actual chunks when a local cache
+made the logged cost zero. Q* is the smallest count from which memory remains strictly cheaper.
+Medians are the low median over histories; intervals reflect history sampling only, not
+uncertain prices or caching. Five failed Mem0 ingestions are excluded from its cost medians.
 
-Above about 70K tokens RAG is cheaper from the first question; Mem0 repays its ingestion only
-after about 78 questions per history at 100K tokens, and after 2 or 3 above 300K. LongMemEval-S
-asks one question per history and A ran there with no caching, so its cached values are computed
-from list prices, not observed cache reads. Rows above 200K contain only MemoryAgentBench
-histories, a few each, and are descriptive. Not yet computed: Q* by question category and
-bootstrap intervals for the medians.
+| History length | Histories | Benchmarks | Median tokens | RAG (n), warm cache | RAG (n), no cache | Mem0 (n), warm cache | Mem0 (n), no cache |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 0K-100K | 13 | locomo 10, longmemeval 3 | 19,771 | (13) none [none, none]; Q≤3 only in 10/13 | (13) 1 [1, 1] | (13) none [none, none] | (13) 19 [18, 21] |
+| 100K-200K | 511 | longmemeval 497, memoryagentbench 14 | 103,927 | (511) 1 [1, 1] | (511) 1 [1, 1] | (506) 78 [76, 79] | (506) 5 [5, 5] |
+| 200K-300K | 4 | memoryagentbench 4 | 235,016 | (4) 1 | (4) 1 | (4) 49 | (4) 5 |
+| 300K-400K | 5 | memoryagentbench 5 | 354,989 | (5) 1 | (5) 1 | (5) 2 | (5) 2 |
+| 400K-500K | 3 | memoryagentbench 3 | 429,976 | (3) 1 | (3) 1 | (3) 3 | (3) 2 |
+| 500K-600K | 1 | memoryagentbench 1 | 535,625 | (1) 1 | (1) 1 | (1) 2 | (1) 2 |
+| 600K-700K | 1 | memoryagentbench 1 | 602,391 | (1) 1 | (1) 1 | (1) 2 | (1) 2 |
+| 700K-800K | 1 | memoryagentbench 1 | 735,683 | (1) 1 | (1) 1 | (1) 2 | (1) 2 |
+Break-even Q* = fewest questions per history from which the memory arm stays strictly cheaper than full context (low median over histories; 95% bootstrap interval over histories when n >= 10). "none": memory is not cheaper from any Q on. "Q≤m only in k/n": in k histories memory is cheaper only for the first m questions (median m). Warm cache: every question arrives within the cache lifetime. Judge cost excluded.
 
----
+| Question category | Histories | Benchmarks | Median tokens | RAG (n), warm cache | RAG (n), no cache | Mem0 (n), warm cache | Mem0 (n), no cache |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Accurate_Retrieval | 12 | memoryagentbench 12 | 393,908 | (12) 1 [1, 1] | (12) 1 [1, 1] | (12) 2 [2, 2] | (12) 2 [2, 2] |
+| Conflict_Resolution | 2 | memoryagentbench 2 | 268,023 | (2) 1 | (2) 1 | (2) 49 | (2) 5 |
+| Long_Range_Understanding | 10 | memoryagentbench 10 | 118,129 | (10) 1 [1, 1] | (10) 1 [1, 1] | (10) 37 [31, 49] | (10) 3 [3, 4] |
+| Test_Time_Learning | 5 | memoryagentbench 5 | 105,556 | (5) 1 | (5) 1 | (5) 41 | (5) 4 |
+| cat1 | 10 | locomo 10 | 19,385 | (10) none [none, none]; Q≤3 only in 10/10 | (10) 1 [1, 1] | (10) none [none, none] | (10) 20 [18, 22] |
+| cat2 | 10 | locomo 10 | 19,385 | (10) none [none, none]; Q≤3 only in 10/10 | (10) 1 [1, 1] | (10) none [none, none] | (10) 20 [18, 22] |
+| cat3 | 9 | locomo 9 | 19,754 | (9) none; Q≤3 only in 9/9 | (9) 1 | (9) none | (9) 20 |
+| cat4 | 10 | locomo 10 | 19,385 | (10) none [none, none]; Q≤3 only in 10/10 | (10) 1 [1, 1] | (10) none [none, none] | (10) 20 [18, 22] |
+| cat5 | 10 | locomo 10 | 19,385 | (10) none [none, none]; Q≤3 only in 10/10 | (10) 1 [1, 1] | (10) none [none, none] | (10) 20 [18, 22] |
+| knowledge-update | 78 | longmemeval 78 | 103,740 | (78) 1 [1, 1] | (78) 1 [1, 1] | (77) 73 [60, 79] | (77) 5 [5, 5] |
+| multi-session | 133 | longmemeval 133 | 103,933 | (133) 1 [1, 1] | (133) 1 [1, 1] | (132) 76 [67, 79] | (132) 5 [5, 5] |
+| single-session-assistant | 56 | longmemeval 56 | 104,179 | (56) 1 [1, 1] | (56) 1 [1, 1] | (56) 82 [79, 84] | (56) 5 [5, 5] |
+| single-session-preference | 30 | longmemeval 30 | 104,374 | (30) 1 [1, 1] | (30) 1 [1, 1] | (30) 82 [79, 87] | (30) 5 [5, 5] |
+| single-session-user | 70 | longmemeval 70 | 104,044 | (70) 1 [1, 1] | (70) 1 [1, 1] | (68) 55 [49, 65] | (68) 5 [5, 5] |
+| temporal-reasoning | 133 | longmemeval 133 | 103,757 | (133) 1 [1, 1] | (133) 1 [1, 1] | (132) 80 [79, 82] | (132) 5 [5, 5] |
+Break-even Q* = fewest questions per history from which the memory arm stays strictly cheaper than full context (low median over histories; 95% bootstrap interval over histories when n >= 10). "none": memory is not cheaper from any Q on. "Q≤m only in k/n": in k histories memory is cheaper only for the first m questions (median m). Warm cache: every question arrives within the cache lifetime. Judge cost excluded. Category rows: break-even if every question on the history were of that category; ingestion is charged once per history.
+
+RAG is cheaper from the first question on every tested history of 97K tokens or more; on LoCoMo
+it is cheaper only for the first one to four questions, then cached FC wins.
 
 ## 5. The runs
 

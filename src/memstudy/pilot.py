@@ -132,6 +132,30 @@ def _normalize(text: str) -> str:
 _STOPWORDS = {"a", "an", "the", "in", "on", "at", "of", "for", "to", "by", "with", "and", "or"}
 _LIST_SEPARATOR = re.compile(r",\s+|\s+and\s+|\s*&\s*")
 _DIGIT_LETTER = re.compile(r"(?<=\d)(?=[a-z])|(?<=[a-z])(?=\d)")
+_NUMBER_WORDS = dict(zip(
+    "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen "
+    "fifteen sixteen seventeen eighteen nineteen".split(), range(20), strict=True,
+))
+_NUMBER_WORDS.update(dict(zip(
+    "twenty thirty forty fifty sixty seventy eighty ninety".split(), range(20, 100, 10), strict=True,
+)))
+
+
+def _numeric_words(words: list[str]) -> list[str]:
+    """Normalize cardinal words zero through ninety-nine, including hyphenated compounds."""
+    out: list[str] = []
+    i = 0
+    while i < len(words):
+        value = _NUMBER_WORDS.get(words[i])
+        if value is None:
+            out.append(words[i])
+        else:
+            if value >= 20 and i + 1 < len(words) and 0 < _NUMBER_WORDS.get(words[i + 1], 0) < 10:
+                i += 1
+                value += _NUMBER_WORDS[words[i]]
+            out.append(str(value))
+        i += 1
+    return out
 
 
 def _stem(word: str) -> str:
@@ -145,8 +169,9 @@ def _stem(word: str) -> str:
 
 
 def _content_words(text: str) -> set[str]:
-    words = _normalize(_DIGIT_LETTER.sub(" ", text.lower())).split()
-    return {_stem(w) for w in words if len(w) > 1 and w not in _STOPWORDS}
+    text = re.sub(r"(?<=\d),(?=\d{3}\b)", "", text)
+    words = _numeric_words(_normalize(_DIGIT_LETTER.sub(" ", text.lower())).split())
+    return {_stem(w) for w in words if (len(w) > 1 or w.isdigit()) and w not in _STOPWORDS}
 
 
 def gold_contained(gold: str, answer: str) -> bool:
