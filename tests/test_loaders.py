@@ -6,6 +6,7 @@ from conftest import ROOT
 
 from memstudy.loaders.locomo import ABSTAIN_GOLD, load_locomo
 from memstudy.loaders.longmemeval import load_longmemeval
+from memstudy.schema import render_transcript
 
 
 def test_locomo_loader_splits_primary_and_adversarial(tmp_path):
@@ -54,6 +55,31 @@ def test_longmemeval_loader_one_history_per_question(tmp_path):
     histories, items = load_longmemeval(path)
     assert histories["abc_abs"].user_id == "longmemeval_abc_abs"
     assert items[0].meta["abstention"] is True and items[0].question_date.startswith("2023/05/30")
+
+
+def test_longmemeval_session_labels_do_not_reveal_evidence(tmp_path):
+    raw = [
+        {
+            "question_id": "q1",
+            "question_type": "multi-session",
+            "question": "q",
+            "answer": "a",
+            "answer_session_ids": ["answer_abc"],
+            "haystack_dates": ["2023/05/20", "2023/05/21"],
+            "haystack_session_ids": ["sharegpt_x", "answer_abc"],
+            "haystack_sessions": [
+                [{"role": "user", "content": "noise"}],
+                [{"role": "user", "content": "evidence"}],
+            ],
+        }
+    ]
+    path = tmp_path / "lme.json"
+    path.write_text(json.dumps(raw))
+    histories, items = load_longmemeval(path)
+    text = render_transcript(histories["q1"])
+    assert "answer_" not in text and "sharegpt" not in text
+    assert [s.session_id for s in histories["q1"].sessions] == ["1", "2"]
+    assert items[0].meta["evidence_sessions"] == ["2"]
 
 
 LOCOMO = ROOT / "data/locomo/locomo10.json"

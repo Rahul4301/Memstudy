@@ -16,19 +16,21 @@ def load_longmemeval(path: Path) -> tuple[dict[str, History], list[Item]]:
     items: list[Item] = []
     for entry in raw:
         qid = str(entry["question_id"])
+        # Sessions are labelled by position (1, 2, ...), never by the dataset's id: evidence
+        # sessions have ids starting "answer_", and render_session prints the label to the reader.
         sessions = [
             Session(
-                session_id=str(sid),
+                session_id=str(n),
                 timestamp=date,
                 turns=[Turn(speaker=m["role"], text=m["content"]) for m in turns],
             )
-            for sid, date, turns in zip(
-                entry["haystack_session_ids"],
-                entry["haystack_dates"],
-                entry["haystack_sessions"],
-                strict=True,
+            for n, (date, turns) in enumerate(
+                zip(entry["haystack_dates"], entry["haystack_sessions"], strict=True), start=1
             )
         ]
+        if len(sessions) != len(entry["haystack_session_ids"]):
+            raise ValueError(f"{qid}: session ids and sessions differ in length")
+        position = {str(sid): str(n) for n, sid in enumerate(entry["haystack_session_ids"], start=1)}
         histories[qid] = History(history_id=qid, bench=BENCH, sessions=sessions)
         items.append(
             Item(
@@ -42,6 +44,9 @@ def load_longmemeval(path: Path) -> tuple[dict[str, History], list[Item]]:
                 meta={
                     "abstention": qid.endswith("_abs"),
                     "evidence_session_ids": [str(x) for x in entry.get("answer_session_ids", [])],
+                    "evidence_sessions": [
+                        position[str(x)] for x in entry.get("answer_session_ids", []) if str(x) in position
+                    ],
                 },
             )
         )
