@@ -33,3 +33,4 @@ results/raw/*.jsonl
 
 # everything under results/ (already-tracked files such as ledger.jsonl and phase0/ stay tracked)
 results/*
+results/ledger.jsonl
